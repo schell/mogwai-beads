@@ -1,0 +1,17 @@
+.DS_Store
+/target
+**/*.rs.bk
+Cargo.lock
+cookbook_target
+*~undo-tree~
+book_examples
+.aider*
+**/*.wasm
+**/*.js
+**/dist
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
