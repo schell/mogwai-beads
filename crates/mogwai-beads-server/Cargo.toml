@@ -1,0 +1,25 @@
+[package]
+name = "mogwai-beads-server"
+description = "WebSocket server for mogwai-beads that shells out to the bd CLI"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+mogwai-beads-wire.workspace = true
+axum.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+snafu.workspace = true
+futures-lite.workspace = true
+
+[dev-dependencies]
+tokio-tungstenite = "0.29"
+futures-util = "0.3"

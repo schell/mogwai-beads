@@ -1,0 +1,65 @@
+[workspace]
+members = [
+    "crates/mogwai-beads-wire",
+    "crates/mogwai-beads-server",
+    "crates/mogwai-beads-ui",
+    "crates/mogwai-beads",
+]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+# Internal
+mogwai-beads-wire = { path = "crates/mogwai-beads-wire" }
+mogwai-beads-server = { path = "crates/mogwai-beads-server" }
+mogwai-beads-ui = { path = "crates/mogwai-beads-ui" }
+
+# Shared
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+snafu = "0.8"
+futures-lite = "2"
+
+# UI (frontend, wasm32)
+mogwai = "0.7"
+iti = { git = "https://github.com/schell/iti", default-features = false, features = ["embed-assets"] }
+console_error_panic_hook = "0.1"
+console_log = "1.0"
+log = "0.4"
+wasm-bindgen = "0.2"
+js-sys = "0.3"
+
+# Server (host)
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.7", features = ["fs"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[workspace.dependencies.web-sys]
+version = "0.3"
+features = [
+    "Document",
+    "Element",
+    "HtmlElement",
+    "Window",
+    "WebSocket",
+    "MessageEvent",
+    "ErrorEvent",
+    "Event",
+    "EventTarget",
+    "Node",
+    "Text",
+    "DomTokenList",
+    "HtmlInputElement",
+    "HtmlButtonElement",
+    "Location",
+]
+
+[profile.release]
+opt-level = "z"
+lto = true

@@ -1,0 +1,17 @@
+[package]
+name = "mogwai-beads"
+description = "Binary that serves the mogwai-beads UI and WebSocket server"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "mogwai-beads"
+path = "src/main.rs"
+
+[dependencies]
+mogwai-beads-server.workspace = true
+mogwai-beads-wire.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
