@@ -12,15 +12,14 @@ use std::sync::Arc;
 use futures_lite::FutureExt;
 use mogwai::future::MogwaiFutureExt;
 use mogwai::prelude::*;
-use mogwai_beads_wire::{
-    BackendError, IssueDto, MessageFromBackend, MessageToBackend,
-};
+use mogwai_beads_wire::{IssueDto, MessageFromBackend, MessageToBackend};
 
 use iti::components::list::{List, ListEvent};
 use iti::components::pane::RestartPanes;
 use iti::id::Id;
+use wasm_bindgen::UnwrapThrowExt;
 
-use crate::app::{App, AppEvent};
+use crate::app::App;
 use crate::backend::Backend;
 use crate::issue_row::IssueRow;
 
@@ -65,7 +64,7 @@ impl FakeBackend {
 }
 
 impl Backend for FakeBackend {
-    async fn send(&self, msg: MessageToBackend) -> Result<(), BackendError> {
+    async fn send(&self, msg: MessageToBackend) {
         let resp = match msg {
             MessageToBackend::List { .. } => MessageFromBackend::Issues {
                 issues: self.canned.clone(),
@@ -84,11 +83,10 @@ impl Backend for FakeBackend {
             MessageToBackend::Update { .. } => MessageFromBackend::Updated,
         };
         let _ = self.tx.send(resp).await;
-        Ok(())
     }
 
-    async fn recv(&self) -> Result<MessageFromBackend, BackendError> {
-        self.rx.recv().await.map_err(|_| "closed".to_string())
+    async fn recv(&self) -> MessageFromBackend {
+        self.rx.recv().await.expect_throw("closed")
     }
 }
 
@@ -184,12 +182,8 @@ impl<V: View> AppSandbox<V> {
             .fake
             .send(MessageToBackend::List { status: None })
             .await;
-        match self.app.step(&self.fake).await {
-            AppEvent::Message(Ok(_)) => {}
-            AppEvent::Message(Err(_)) => {
-                self.app.set_status("disconnected");
-            }
-            _ => {}
+        loop {
+            self.app.step(&self.fake).await;
         }
     }
 }

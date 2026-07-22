@@ -30,7 +30,10 @@ use mogwai::web::prelude::*;
 use wasm_bindgen::prelude::*;
 
 pub use app::{App, AppEvent};
-pub use backend::{Backend, WsBackend};
+pub use backend::Backend;
+
+#[cfg(not(feature = "library"))]
+use crate::ws::WsClient;
 
 /// Resolve the WebSocket URL for this page's origin, defaulting to
 /// `ws://127.0.0.1:8080/ws` when the origin is opaque (file://) or unavailable.
@@ -57,31 +60,13 @@ pub async fn main() {
 
     let url = ws_url();
     log::info!("connecting to {url}");
-    let backend = WsBackend::new(&url);
-    let _ = backend
-        .send(mogwai_beads_wire::MessageToBackend::List { status: None })
-        .await;
+    let ws = WsClient::new(&url);
 
     let mut app = App::<Web>::default();
     mogwai::web::body().append_child(&app);
 
     loop {
-        match app.step(&backend).await {
-            AppEvent::Message(Ok(_)) => {}
-            AppEvent::Message(Err(e)) => {
-                log::warn!("backend error: {e}");
-                app.set_status(&format!("disconnected: {e}"));
-            }
-            AppEvent::Refresh => {
-                log::debug!("refresh requested");
-            }
-            AppEvent::Close => {
-                log::info!("close clicked");
-            }
-            AppEvent::ListClicked(ev) => {
-                log::debug!("list clicked at index {}", ev.index);
-            }
-        }
+        app.step(&ws).await;
     }
 }
 

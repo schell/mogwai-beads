@@ -55,9 +55,6 @@ pub enum MessageFromBackend {
     Error { message: String },
 }
 
-/// Error type for backend operations. A human-readable string.
-pub type BackendError = String;
-
 /// A lightweight view of a beads issue.
 ///
 /// Mirrors a subset of the JSON emitted by `bd list --json` / `bd show <id>
@@ -107,10 +104,7 @@ mod tests {
             message: "bd not found".to_string(),
         };
         let json = serde_json::to_string(&resp).unwrap();
-        assert_eq!(
-            json,
-            r#"{"type":"error","message":"bd not found"}"#
-        );
+        assert_eq!(json, r#"{"type":"error","message":"bd not found"}"#);
         let back: MessageFromBackend = serde_json::from_str(&json).unwrap();
         assert_eq!(resp, back);
     }
