@@ -18,6 +18,7 @@
 
 pub mod app;
 pub mod backend;
+pub mod issue_detail;
 pub mod issue_row;
 pub mod ws;
 
@@ -60,14 +61,15 @@ pub async fn main() {
 
     let url = ws_url();
     log::info!("connecting to {url}");
-    let ws = WsClient::new(&url);
-
     let mut app = App::<Web>::default();
     mogwai::web::body().append_child(&app);
 
-    loop {
-        app.step(&ws).await;
-    }
+    wasm_bindgen_futures::spawn_local(async move {
+        let ws = WsClient::new(&url).await;
+        loop {
+            app.step(&ws).await;
+        }
+    });
 }
 
 /// Gallery entry point: launch the component storybook.

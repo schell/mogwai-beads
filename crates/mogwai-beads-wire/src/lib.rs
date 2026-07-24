@@ -34,6 +34,10 @@ pub enum MessageToBackend {
     Close { id: String, reason: String },
     /// `bd update <id> --status <status>`
     Update { id: String, status: String },
+    /// Switch the database path and re-list.
+    SetDb { path: String },
+    /// `bd where --json`: query the current database path.
+    Where,
 }
 
 /// A message sent from the backend (server) to the UI.
@@ -53,6 +57,8 @@ pub enum MessageFromBackend {
     /// The backend failed to fulfill the request. `message` is a human-readable
     /// string suitable for display in the UI.
     Error { message: String },
+    /// Response to `Where`: the current database path.
+    Where { path: String },
 }
 
 /// A lightweight view of a beads issue.
@@ -124,6 +130,40 @@ mod tests {
         let dto: IssueDto = serde_json::from_str(json).unwrap();
         assert_eq!(dto.id, "schell-1");
         assert!(!dto.is_closed());
+    }
+
+    #[test]
+    fn set_db_round_trips() {
+        let req = MessageToBackend::SetDb {
+            path: "/home/user/.beads".to_string(),
+        };
+        let json = serde_json::to_string(&req).unwrap();
+        assert_eq!(
+            json,
+            r#"{"type":"set_db","path":"/home/user/.beads"}"#
+        );
+        let back: MessageToBackend = serde_json::from_str(&json).unwrap();
+        assert_eq!(req, back);
+    }
+
+    #[test]
+    fn where_round_trips() {
+        let req = MessageToBackend::Where;
+        let json = serde_json::to_string(&req).unwrap();
+        assert_eq!(json, r#"{"type":"where"}"#);
+        let back: MessageToBackend = serde_json::from_str(&json).unwrap();
+        assert_eq!(req, back);
+
+        let resp = MessageFromBackend::Where {
+            path: "/home/user/.beads".to_string(),
+        };
+        let json = serde_json::to_string(&resp).unwrap();
+        assert_eq!(
+            json,
+            r#"{"type":"where","path":"/home/user/.beads"}"#
+        );
+        let back: MessageFromBackend = serde_json::from_str(&json).unwrap();
+        assert_eq!(resp, back);
     }
 
     #[test]

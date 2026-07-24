@@ -81,6 +81,12 @@ impl Backend for FakeBackend {
             },
             MessageToBackend::Close { .. } => MessageFromBackend::Closed,
             MessageToBackend::Update { .. } => MessageFromBackend::Updated,
+            MessageToBackend::Where => MessageFromBackend::Where {
+                path: "/fake/.beads".to_string(),
+            },
+            MessageToBackend::SetDb { .. } => MessageFromBackend::Issues {
+                issues: self.canned.clone(),
+            },
         };
         let _ = self.tx.send(resp).await;
     }

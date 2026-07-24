@@ -20,7 +20,7 @@ pub async fn ws_handler(ws: WebSocketUpgrade, State(state): State<WsState>) -> i
     ws.on_upgrade(move |socket| handle_socket(socket, state))
 }
 
-async fn handle_socket(mut socket: WebSocket, state: WsState) {
+async fn handle_socket(mut socket: WebSocket, mut state: WsState) {
     info!("ws client connected");
     while let Some(msg) = socket.recv().await {
         let text = match msg {
@@ -37,58 +37,103 @@ async fn handle_socket(mut socket: WebSocket, state: WsState) {
             }
         };
 
-        let response = match serde_json::from_str::<MessageToBackend>(&text) {
-            Ok(req) => {
-                debug!(?req, "ws request");
-                dispatch(req, state.db.as_deref()).await
-            }
-            Err(e) => MessageFromBackend::Error {
-                message: format!("invalid request frame: {e}"),
-            },
-        };
-
-        let payload = match serde_json::to_string(&response) {
-            Ok(p) => p,
+        let req = match serde_json::from_str::<MessageToBackend>(&text) {
+            Ok(req) => req,
             Err(e) => {
-                error!(error = %e, "failed to serialize response");
+                let response = MessageFromBackend::Error {
+                    message: format!("invalid request frame: {e}"),
+                };
+                let payload = serde_json::to_string(&response).unwrap_or_default();
+                let _ = socket.send(Message::Text(payload.into())).await;
                 continue;
             }
         };
-        if socket.send(Message::Text(payload.into())).await.is_err() {
-            break;
-        }
-    }
-    info!("ws client disconnected");
-}
 
-async fn dispatch(req: MessageToBackend, db: Option<&std::path::Path>) -> MessageFromBackend {
-    match req {
-        MessageToBackend::List { status } => match super::bd::list(status.as_deref(), db).await {
-            Ok(issues) => MessageFromBackend::Issues { issues },
-            Err(e) => MessageFromBackend::Error { message: e.to_string() },
-        },
-        MessageToBackend::Show { id } => match super::bd::show(&id, db).await {
-            Ok(issue) => MessageFromBackend::Issue { issue },
-            Err(e) => MessageFromBackend::Error { message: e.to_string() },
-        },
-        MessageToBackend::Create {
-            title,
-            description,
-            issue_type,
-            priority,
-        } => match super::bd::create(&title, &description, &issue_type, priority, db).await {
-            Ok(id) => MessageFromBackend::Created { id },
-            Err(e) => MessageFromBackend::Error { message: e.to_string() },
-        },
-        MessageToBackend::Close { id, reason } => match super::bd::close(&id, &reason, db).await {
-            Ok(()) => MessageFromBackend::Closed,
-            Err(e) => MessageFromBackend::Error { message: e.to_string() },
-        },
-        MessageToBackend::Update { id, status } => {
-            match super::bd::update_status(&id, &status, db).await {
-                Ok(()) => MessageFromBackend::Updated,
-                Err(e) => MessageFromBackend::Error { message: e.to_string() },
+        debug!(?req, "ws request");
+
+        let responses: Vec<MessageFromBackend> = match req {
+            MessageToBackend::SetDb { path } => {
+                state.db = Some(PathBuf::from(&path));
+                let where_resp = MessageFromBackend::Where { path };
+                let list_resp =
+                    match super::bd::list(None, state.db.as_deref()).await {
+                        Ok(issues) => MessageFromBackend::Issues { issues },
+                        Err(e) => MessageFromBackend::Error { message: e.to_string() },
+                    };
+                vec![where_resp, list_resp]
+            }
+            MessageToBackend::Where => match &state.db {
+                Some(db) => {
+                    vec![MessageFromBackend::Where {
+                        path: db.to_string_lossy().into_owned(),
+                    }]
+                }
+                None => match super::bd::where_db().await {
+                    Ok(p) => vec![MessageFromBackend::Where {
+                        path: p.display().to_string(),
+                    }],
+                    Err(e) => vec![MessageFromBackend::Error {
+                        message: e.to_string(),
+                    }],
+                },
+            },
+            MessageToBackend::List { status } => {
+                vec![match super::bd::list(status.as_deref(), state.db.as_deref()).await {
+                    Ok(issues) => MessageFromBackend::Issues { issues },
+                    Err(e) => MessageFromBackend::Error { message: e.to_string() },
+                }]
+            }
+            MessageToBackend::Show { id } => {
+                vec![match super::bd::show(&id, state.db.as_deref()).await {
+                    Ok(issue) => MessageFromBackend::Issue { issue },
+                    Err(e) => MessageFromBackend::Error { message: e.to_string() },
+                }]
+            }
+            MessageToBackend::Create {
+                title,
+                description,
+                issue_type,
+                priority,
+            } => {
+                vec![match super::bd::create(
+                    &title,
+                    &description,
+                    &issue_type,
+                    priority,
+                    state.db.as_deref(),
+                )
+                .await
+                {
+                    Ok(id) => MessageFromBackend::Created { id },
+                    Err(e) => MessageFromBackend::Error { message: e.to_string() },
+                }]
+            }
+            MessageToBackend::Close { id, reason } => {
+                vec![match super::bd::close(&id, &reason, state.db.as_deref()).await {
+                    Ok(()) => MessageFromBackend::Closed,
+                    Err(e) => MessageFromBackend::Error { message: e.to_string() },
+                }]
+            }
+            MessageToBackend::Update { id, status } => {
+                vec![match super::bd::update_status(&id, &status, state.db.as_deref()).await {
+                    Ok(()) => MessageFromBackend::Updated,
+                    Err(e) => MessageFromBackend::Error { message: e.to_string() },
+                }]
+            }
+        };
+
+        for response in &responses {
+            let payload = match serde_json::to_string(response) {
+                Ok(p) => p,
+                Err(e) => {
+                    error!(error = %e, "failed to serialize response");
+                    continue;
+                }
+            };
+            if socket.send(Message::Text(payload.into())).await.is_err() {
+                break;
             }
         }
     }
+    info!("ws client disconnected");
 }

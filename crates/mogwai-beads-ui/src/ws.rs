@@ -7,59 +7,54 @@
 //! sent immediately via [`send`][Self::send].
 
 use futures_lite::FutureExt;
-use mogwai::web::event::Listener;
+use mogwai::future::MogwaiFutureExt;
+use mogwai::view::ViewEventTarget;
+use mogwai::web::event::EventListener;
+use mogwai::web::WebEvent;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::throw_str;
-use wasm_bindgen::JsCast;
-use web_sys::{MessageEvent, WebSocket};
+use web_sys::WebSocket;
 
 use mogwai_beads_wire::{MessageFromBackend, MessageToBackend};
 
 use crate::Backend;
 
+async fn recv_ws_message<T: serde::de::DeserializeOwned>(on_message: &EventListener) -> T {
+    let ev = on_message.next().await;
+    // UNWRAP: safe because we know the type of messages
+    let ev = ev
+        .dyn_ev(|message_ev: &web_sys::MessageEvent| message_ev.clone())
+        .expect_throw("not a MessageEvent");
+    let data = ev.data();
+    let string = data.as_string().expect_throw("not a string");
+    serde_json::from_str(&string).expect_throw("could not deserialize")
+}
+
 /// A pull-based WebSocket client for the mogwai-beads wire protocol.
 pub struct WsClient {
     socket: WebSocket,
-    on_message_listener: Listener<(JsValue,), MessageFromBackend>,
-    on_error_listener: Listener<(JsValue,), MessageFromBackend>,
+    on_message: EventListener,
 }
 
 impl WsClient {
-    pub fn new(url: &str) -> Self {
+    pub async fn new(url: &str) -> Self {
         let socket = WebSocket::new(url).expect_throw("invalid ws url");
-
-        let (on_message_callback, on_message_listener) =
-            Listener::new(|(ev,): (JsValue,)| -> MessageFromBackend {
-                let ev = ev.dyn_into::<MessageEvent>().ok();
-                let Some(ev) = ev else {
-                    throw_str("unexpected empty message from server")
-                };
-                let txt = ev.data().as_string();
-                let Some(txt) = txt else {
-                    throw_str("message from server was not a string")
-                };
-                serde_json::from_str::<MessageFromBackend>(&txt).unwrap_or_else(|e| {
-                    throw_str(&format!("ws: could not parse response frame: {e}"));
-                })
-            });
-
-        socket.set_onmessage(Some(on_message_callback.function()));
-
-        let (on_error_callback, on_error_listener) =
-            Listener::new(|(ev,): (JsValue,)| -> MessageFromBackend {
-                let message = format!("ws error: {:?}", ev);
-                MessageFromBackend::Error { message }
-            });
-        socket.set_onerror(Some(on_error_callback.function()));
-
-        Self {
-            socket,
-            on_message_listener,
-            on_error_listener,
+        let on_open = socket.listen("open");
+        let on_error = socket.listen("error");
+        let on_message = socket.listen("message");
+        let opened = on_open.next().map(Ok);
+        let erred = on_error.next().map(Err);
+        match opened.or(erred).await {
+            Ok(_) => {
+                log::info!("ws opened to {url}");
+                Self { socket, on_message }
+            }
+            Err(e) => throw_str(&format!("ws connection error: {e:#?}")),
         }
     }
 
     fn send_inner(&self, req: &MessageToBackend) {
+        log::trace!("sending {req:?}");
         let json = serde_json::to_string(req).expect_throw("request serialization");
         self.socket
             .send_with_str(&json)
@@ -67,9 +62,7 @@ impl WsClient {
     }
 
     async fn next(&self) -> MessageFromBackend {
-        let on_message = self.on_message_listener.next();
-        let on_error = self.on_error_listener.next();
-        on_message.or(on_error).await
+        recv_ws_message(&self.on_message).await
     }
 }
 
