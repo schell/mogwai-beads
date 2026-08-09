@@ -148,12 +148,13 @@ impl<V: View> ViewChild<V> for LibraryListPane<V> {
     }
 }
 
-impl<V: View> LibraryListPane<V> {
-    pub async fn step(&mut self) {
+impl<V: View> StepMut for LibraryListPane<V> {
+    type Output = ();
+    async fn step_mut(&mut self) {
         match self {
-            LibraryListPane::App(item) => item.step().await,
-            LibraryListPane::IssueRow(item) => item.step().await,
-            LibraryListPane::EmptyState(item) => item.step().await,
+            LibraryListPane::App(item) => item.step_mut().await,
+            LibraryListPane::IssueRow(item) => item.step_mut().await,
+            LibraryListPane::EmptyState(item) => item.step_mut().await,
             LibraryListPane::Default(_) => std::future::pending::<()>().await,
         }
     }
@@ -182,8 +183,9 @@ impl<V: View> Default for AppSandbox<V> {
     }
 }
 
-impl<V: View> AppSandbox<V> {
-    pub async fn step(&mut self) {
+impl<V: View> StepMut for AppSandbox<V> {
+    type Output = ();
+    async fn step_mut(&mut self) {
         let _ = self
             .fake
             .send(MessageToBackend::List { status: None })
@@ -237,8 +239,9 @@ impl<V: View> Default for IssueRowSandbox<V> {
     }
 }
 
-impl<V: View> IssueRowSandbox<V> {
-    pub async fn step(&mut self) {
+impl<V: View> StepMut for IssueRowSandbox<V> {
+    type Output = ();
+    async fn step_mut(&mut self) {
         enum Act {
             Swap,
             Close,
@@ -306,8 +309,9 @@ impl<V: View> Default for EmptyStateSandbox<V> {
     }
 }
 
-impl<V: View> EmptyStateSandbox<V> {
-    pub async fn step(&mut self) {
+impl<V: View> StepMut for EmptyStateSandbox<V> {
+    type Output = ();
+    async fn step_mut(&mut self) {
         enum Act {
             Tick,
             Inject,
@@ -406,10 +410,13 @@ impl<V: View> Library<V> {
             }
         }
     }
+}
 
-    pub async fn step(&mut self) {
+impl<V: View> StepMut for Library<V> {
+    type Output = ();
+    async fn step_mut(&mut self) {
         let pane_fut = async {
-            self.right_column.current_pane_mut().step().await;
+            self.right_column.current_pane_mut().step_mut().await;
             None
         };
         let list_fut = async {
@@ -484,6 +491,6 @@ pub async fn main() {
     mogwai::web::body().append_child(&lib);
 
     loop {
-        lib.step().await;
+        lib.step_mut().await;
     }
 }
